@@ -1,6 +1,6 @@
 {
     "name": "mpegdmx",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "MPEG-TS and MPEG-PS demultiplexer",
     "filters": [
         "m2tsdmx",
@@ -30,10 +30,6 @@
         "mpeg": "video"
     },
     "using": [
-        "mm_solver_1.0.1",
-        "mm_solver_1.0.2",
-        "mm_solver_1.0.3",
-        "mm_solver_1.0.4",
         "mm_solver_1.0.5",
         "mm_solver_1.0.6",
         "mm_solver_1.0.7",
