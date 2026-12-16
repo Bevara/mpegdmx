@@ -1,0 +1,48 @@
+{
+    "name": "mpegdmx",
+    "version": "1.0.0",
+    "description": "MPEG-TS and MPEG-PS demultiplexer",
+    "filters": [
+        "m2tsdmx",
+        "m2psdmx"
+    ],
+    "help": "This filter demultiplexes MPEG transport streams (.ts, and .m2ts/.mts as written by Blu-ray discs and AVCHD camcorders) and MPEG program streams (.vob, .mpg). It reads the picture size and the audio format at the head of each stream, so that decoders and encoders are set up before the first packet. LPCM sound is skipped, scrambled streams are not read, and only one video is kept when a transport stream carries several programs.",
+    "support": [
+        "video"
+    ],
+    "sources": "https://github.com/Bevara/mpegdmx",
+    "filter_source": {
+        "m2tsdmx": "dmx_m2ts.c",
+        "m2psdmx": "dmx_mpegps.c"
+    },
+    "Format": [
+        "MPEG-TS",
+        "M2TS",
+        "MPEG-PS"
+    ],
+    "extension": {
+        "ts": "video",
+        "m2ts": "video",
+        "mts": "video",
+        "m2t": "video",
+        "vob": "video",
+        "mpg": "video",
+        "mpeg": "video"
+    },
+    "using": [
+        "mm_solver_1.0.1",
+        "mm_solver_1.0.2",
+        "mm_solver_1.0.3",
+        "mm_solver_1.0.4",
+        "mm_solver_1.0.5",
+        "mm_solver_1.0.6",
+        "mm_solver_1.0.7",
+        "mm_solver_1.0.8",
+        "mm_solver_1.0.9"
+    ],
+    "patents": {
+        "status": "expired",
+        "note": "MPEG-2 Systems (ISO/IEC 13818-1) container, published 1995",
+        "checked": "2026-12-15"
+    }
+}
