@@ -462,8 +462,8 @@ static void gf_m2ts_section_complete(GF_M2TS_Demuxer *ts, GF_M2TS_SectionFilter 
 		}
 
 		if (has_syntax_indicator) {
-			if (sec->length < 4) {
-				GF_LOG(GF_LOG_ERROR, GF_LOG_CONTAINER, ("[MPEG-2 TS] corrupted section length %d less than CRC \n", sec->length));
+			if (sec->length < 8) {
+				GF_LOG(GF_LOG_ERROR, GF_LOG_CONTAINER, ("[MPEG-2 TS] corrupted section length %d less than minimum long section header+CRC \n", sec->length));
 			} else {
 				/*remove crc32*/
 				sec->length -= 4;
@@ -1571,8 +1571,8 @@ static void gf_m2ts_process_pmt(GF_M2TS_Demuxer *ts, GF_M2TS_SECTION_ES *pmt, GF
 							break;
 						case GF_M2TS_RA_STREAM_AVSV:
 							es->stream_type = GF_M2TS_VIDEO_AVS3;
-							// AVS3-P6-TAI 109.6 Table-9
-							if (len<10) break;
+							// AVS3-P6-TAI 109.6 Table-9: 4-byte format ID then 10-byte descriptor
+							if (!pes || (len<14)) break;
 							memcpy(pes->avs3_video_descriptor, data+6, 10);
 							break;
 						case GF_M2TS_RA_STREAM_OPUS:
@@ -1829,6 +1829,15 @@ static void gf_m2ts_process_pmt(GF_M2TS_Demuxer *ts, GF_M2TS_SECTION_ES *pmt, GF
 		}
 
 		if (es) {
+			//a section ES (e.g. stream_type 0x05) must not be re-coded as a PES codec,
+			//else it may reach handlers expecting a GF_M2TS_PES
+			//codec override IDs (AC3 0x81, AVS3 0xD4, ...) are all outside the 0x06-0x0F stream-type
+			//range, so test for any override; SCTE35 (0x86) stays valid on a section ES
+			if ((es->flags & GF_M2TS_ES_IS_SECTION) && (es->stream_type != stream_type)
+				&& (es->stream_type != GF_M2TS_SCTE35_SPLICE_INFO_SECTIONS)) {
+				GF_LOG(GF_LOG_WARNING, GF_LOG_CONTAINER, ("[MPEG-2 TS] Invalid codec override for section on PID %d, reverting to stream type 0x%x\n", pid, stream_type));
+				es->stream_type = stream_type;
+			}
 			ts->ess[es->pid] = es;
 			gf_list_add(pmt->program->streams, es);
 			if (!(es->flags & GF_M2TS_ES_IS_SECTION) ) gf_m2ts_set_pes_framing(pes, GF_M2TS_PES_FRAMING_SKIP);
@@ -2065,7 +2074,7 @@ u64 gf_m2ts_get_pts(unsigned char *data)
 	return pts;
 }
 
-GF_NOT_EXPORTED void gf_m2ts_pes_header(GF_M2TS_PES *pes, unsigned char *data, u32 data_size, GF_M2TS_PESHeader *pesh)
+void gf_m2ts_pes_header(GF_M2TS_PES *pes, unsigned char *data, u32 data_size, GF_M2TS_PESHeader *pesh)
 {
 	u32 has_pts, has_dts;
 	u32 len_check;
@@ -2976,12 +2985,13 @@ GF_Err gf_m2ts_process_data(GF_M2TS_Demuxer *ts, u8 *data, u32 data_size)
 	/*sync input data*/
 	pos = gf_m2ts_sync(ts, data, data_size, is_align);
 	if (pos==data_size) {
-		if (is_align && data_size) {
+		if (is_align) {
 			if (ts->alloc_size<data_size) {
 				ts->buffer = (char*)gf_realloc(ts->buffer, sizeof(char)*data_size);
 				ts->alloc_size = data_size;
 			}
-			memcpy(ts->buffer, data, sizeof(char)*data_size);
+			if (data_size)
+				memcpy(ts->buffer, data, sizeof(char)*data_size);
 			ts->buffer_size = data_size;
 		}
 		return GF_OK;
@@ -3370,9 +3380,6 @@ void gf_m2ts_demux_del(GF_M2TS_Demuxer *ts)
 			gf_dir_cleanup(dsmcc_overlord->root_dir);
 			gf_rmdir(dsmcc_overlord->root_dir);
 			gf_m2ts_delete_dsmcc_overlord(dsmcc_overlord);
-			if(ts->dsmcc_root_dir) {
-				gf_free(ts->dsmcc_root_dir);
-			}
 #endif
 		}
 		gf_list_del(ts->dsmcc_controler);
