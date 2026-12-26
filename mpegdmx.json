@@ -1,6 +1,6 @@
 {
     "name": "mpegdmx",
-    "version": "1.0.1",
+    "version": "1.0.4",
     "description": "MPEG-TS and MPEG-PS demultiplexer",
     "filters": [
         "m2tsdmx",

@@ -1299,6 +1299,9 @@ static void gf_m2ts_process_pmt(GF_M2TS_Demuxer *ts, GF_M2TS_SECTION_ES *pmt, GF
 		}
 
 		stream_type = data[0];
+		/* ATSC (A/52 annex G) numbers E-AC-3 otherwise */
+		if (stream_type == 0x87)
+			stream_type = GF_M2TS_AUDIO_EC3;
 		pid = ((data[1] & 0x1f) << 8) | data[2];
 		desc_len = ((data[3] & 0xf) << 8) | data[4];
 
