@@ -1,12 +1,12 @@
 {
     "name": "mpegdmx",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "description": "MPEG-TS and MPEG-PS demultiplexer",
     "filters": [
         "m2tsdmx",
         "m2psdmx"
     ],
-    "help": "This filter demultiplexes MPEG transport streams (.ts, and .m2ts/.mts as written by Blu-ray discs and AVCHD camcorders) and MPEG program streams (.vob, .mpg). It reads the picture size and the audio format at the head of each stream, so that decoders and encoders are set up before the first packet. LPCM sound is skipped, scrambled streams are not read, and only one video is kept when a transport stream carries several programs.",
+    "help": "This filter demultiplexes MPEG transport streams (.ts, and .m2ts/.mts as written by Blu-ray discs and AVCHD camcorders) and MPEG program streams (.vob, .mpg). A .mpg that is a bare MPEG-1 or MPEG-2 video stream is handed over whole to the decoder. It reads the picture size and the audio format at the head of each stream, so that decoders and encoders are set up before the first packet. LPCM sound is skipped, scrambled streams are not read, and only one video is kept when a transport stream carries several programs.",
     "support": [
         "video"
     ],

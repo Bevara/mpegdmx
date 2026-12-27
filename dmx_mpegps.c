@@ -59,7 +59,68 @@ typedef struct
 
 	GF_List *streams;
 	Bool initial_play_done;
+
+	/*Bevara: the only output of a file that is a bare video stream*/
+	GF_FilterPid *es_pid;
 } GF_M2PSDmxCtx;
+
+/*Bevara: codec id of a whole MPEG-1/2 video stream in one packet without time,
+ * which the decoder (mpeg2vdec, module libmpeg2) shares by value*/
+#define M2PS_RAW_ES	GF_4CC('M', '2', 'V', ' ')
+
+/*Bevara: a .mpg may be a bare video stream, without a system layer. There is
+ * nothing to take apart then: hand it over whole, with the picture size that
+ * its sequence header gives.
+ * Returns GF_NOT_FOUND if the file is something else.*/
+static GF_Err m2psdmx_bare_video(GF_Filter *filter, GF_M2PSDmxCtx *ctx)
+{
+	u8 head[8];
+	u8 *data;
+	u64 size;
+	GF_FilterPacket *pck;
+	FILE *f = gf_fopen(ctx->src_url, "rb");
+	if (!f) return GF_NOT_FOUND;
+
+	size = gf_fsize(f);
+	if ((size < 12) || (size > 0x7FFFFFFF) || (gf_fread(head, 8, f) != 8)
+		|| head[0] || head[1] || (head[2] != 1) || (head[3] != 0xB3)
+	) {
+		gf_fclose(f);
+		return GF_NOT_FOUND;
+	}
+	ctx->es_pid = gf_filter_pid_new(filter);
+	if (!ctx->es_pid) {
+		gf_fclose(f);
+		return GF_OUT_OF_MEM;
+	}
+	gf_filter_pid_copy_properties(ctx->es_pid, ctx->ipid);
+	gf_filter_pid_set_name(ctx->es_pid, "Video");
+	gf_filter_pid_set_property(ctx->es_pid, GF_PROP_PID_STREAM_TYPE, &PROP_UINT(GF_STREAM_VISUAL) );
+	gf_filter_pid_set_property(ctx->es_pid, GF_PROP_PID_CODECID, &PROP_UINT(M2PS_RAW_ES) );
+	gf_filter_pid_set_property(ctx->es_pid, GF_PROP_PID_TIMESCALE, &PROP_UINT(1000) );
+	gf_filter_pid_set_property(ctx->es_pid, GF_PROP_PID_WIDTH, &PROP_UINT( ((u32) head[4] << 4) | (head[5] >> 4) ) );
+	gf_filter_pid_set_property(ctx->es_pid, GF_PROP_PID_HEIGHT, &PROP_UINT( ((u32) (head[5] & 0xF) << 8) | head[6] ) );
+	gf_filter_pid_set_property(ctx->es_pid, GF_PROP_PID_PLAYBACK_MODE, &PROP_UINT(GF_PLAYBACK_MODE_FASTFORWARD) );
+
+	pck = gf_filter_pck_new_alloc(ctx->es_pid, (u32) size, &data);
+	if (!pck) {
+		gf_fclose(f);
+		return GF_OUT_OF_MEM;
+	}
+	gf_fseek(f, 0, SEEK_SET);
+	if (gf_fread(data, (u32) size, f) != (u32) size) {
+		gf_fclose(f);
+		gf_filter_pck_discard(pck);
+		return GF_IO_ERR;
+	}
+	gf_fclose(f);
+	gf_filter_pck_set_cts(pck, 0);
+	gf_filter_pck_set_sap(pck, GF_FILTER_SAP_1);
+	gf_filter_pck_set_duration(pck, 1000);
+	gf_filter_pck_send(pck);
+	gf_filter_pid_set_eos(ctx->es_pid);
+	return GF_EOS;
+}
 
 static void m2psdmx_setup(GF_Filter *filter, GF_M2PSDmxCtx *ctx)
 {
@@ -212,6 +273,10 @@ GF_Err m2psdmx_configure_pid(GF_Filter *filter, GF_FilterPid *pid, Bool is_remov
 				gf_filter_pid_remove(st->opid);
 			gf_free(st);
 		}
+		if (ctx->es_pid) {
+			gf_filter_pid_remove(ctx->es_pid);
+			ctx->es_pid = NULL;
+		}
 		return GF_OK;
 	}
 	if (! gf_filter_pid_check_caps(pid))
@@ -315,6 +380,7 @@ GF_Err m2psdmx_process(GF_Filter *filter)
 	GF_M2PSDmxCtx *ctx = gf_filter_get_udta(filter);
 	Bool start, end;
 	u32 i, count, nb_done;
+	if (ctx->es_pid) return GF_EOS;
 	if (!ctx->ps) {
 		GF_FilterPacket *pck = gf_filter_pid_get_packet(ctx->ipid);
 		if (!pck) {
@@ -334,6 +400,14 @@ GF_Err m2psdmx_process(GF_Filter *filter)
 				return GF_NOT_SUPPORTED;
 			}
 			ctx->src_url = p->value.string;
+		}
+		{
+			GF_Err e = m2psdmx_bare_video(filter, ctx);
+			if (e == GF_EOS) return e;
+			if (e != GF_NOT_FOUND) {
+				gf_filter_setup_failure(filter, e);
+				return e;
+			}
 		}
 		ctx->ps = mpeg2ps_init(ctx->src_url);
 		if (!ctx->ps) {
@@ -482,7 +556,7 @@ static const GF_FilterCapability M2PSDmxCaps[] =
 {
 	CAP_UINT(GF_CAPS_INPUT, GF_PROP_PID_STREAM_TYPE, GF_STREAM_FILE),
 	CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_FILE_EXT, "mpg|mpeg|vob"),
-	CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_MIME, "video/mpegps|video/mp2p"),
+	CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_MIME, "video/mpeg|video/mpegps|video/mp2p"),
 	CAP_UINT(GF_CAPS_OUTPUT, GF_PROP_PID_STREAM_TYPE, GF_STREAM_AUDIO),
 	CAP_UINT(GF_CAPS_OUTPUT, GF_PROP_PID_STREAM_TYPE, GF_STREAM_VISUAL),
 	CAP_UINT(GF_CAPS_OUTPUT_EXCLUDED, GF_PROP_PID_CODECID, GF_CODECID_RAW),
